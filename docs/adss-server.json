@@ -9,7 +9,7 @@
   { "version": "6.7.0", "type": "full", "supported": false },
   { "version": "6.8.0", "type": "full", "supported": false },
   { "version": "6.9.0", "type": "full", "supported": false },
-  { "version": "7.0.2", "type": "full", "supported": false },
+  { "version": "7.0.2", "type": "full" },
   { "version": "7.1", "type": "full", "supported": false },
   { "version": "8.0", "type": "full" },
   { "version": "8.1", "type": "full", "supported": false },
@@ -32,6 +32,5 @@
   { "version": "8.4.0", "type": "full" },
   { "version": "8.4.1", "type": "regular" },
   { "version": "8.4.2", "type": "full" },
-  { "version": "8.4.3", "type": "regular" },
-  { "version": "8.4.4", "type": "full" }
+  { "version": "8.4.3", "type": "regular" }
 ]
