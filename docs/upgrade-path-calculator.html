@@ -49,10 +49,12 @@ p{margin:0}
 .lede + .lede{margin-top:8px}
 
 .pickers{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:28px 0 0}
-.pickers.has-variant{grid-template-columns:repeat(4,1fr)}
+/* With a platform picker there are four fields; a 2x2 grid keeps the long platform labels readable in the ~770px GitBook column. */
+.pickers.has-variant{grid-template-columns:repeat(2,1fr)}
+.field{min-width:0}
 .field[hidden]{display:none}
 .field label{display:block; font-weight:600; font-size:.9rem; margin-bottom:6px}
-select{width:100%; font:inherit; font-size:1.05rem; font-weight:500; color:var(--ink); background:var(--surface); border:1.5px solid var(--line); border-radius:8px; padding:11px 12px}
+select{width:100%; min-width:0; font:inherit; font-size:1.05rem; font-weight:500; color:var(--ink); background:var(--surface); border:1.5px solid var(--line); border-radius:8px; padding:11px 12px; text-overflow:ellipsis}
 select:disabled{opacity:.55; cursor:not-allowed}
 select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--path); outline-offset:2px}
 
@@ -117,7 +119,12 @@ select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(
 .result.exporting .actions{visibility:hidden}
 
 
-@media (max-width:720px){ .pickers,.pickers.has-variant{grid-template-columns:1fr} .result{padding:22px 16px} }
+@media (max-width:760px){
+  .pickers{grid-template-columns:repeat(2,1fr)}
+  .pickers:not(.has-variant) .field:last-child{grid-column:1/-1}
+  .result{padding:22px 16px}
+}
+@media (max-width:480px){ .pickers,.pickers.has-variant{grid-template-columns:1fr} }
 
 @media print{
   :root{--bg:#fff; --surface:#fff; --ink:#111; --muted:#555; --line:#bbb; --path:#0d4b9f; --path-soft:#E3EBF7; --full:#00835A; --full-mark:#00af62; --full-soft:#DDF5E9; color-scheme:light}
