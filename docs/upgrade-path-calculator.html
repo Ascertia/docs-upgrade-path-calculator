@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Determining the Upgrade Path</title>
+<meta property="og:title" content="Determining the Upgrade Path">
+<meta property="og:description" content="Find the supported upgrade path between two releases.">
+<meta property="og:url" content="https://ascertia.github.io/docs-upgrade-path-calculator/upgrade-path-calculator.html">
+<meta property="og:type" content="website">
+<script>
+  // Theme: "?theme=light|dark" from the GitBook integration wins; otherwise follow the system setting.
+  (function(){ try{
+    var t = new URLSearchParams(location.search).get("theme");
+    if(t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+  }catch(e){} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Ascertia brand: blue #0d4b9f, green #00af62, black, white */
+  --bg:#FFFFFF; --surface:#FFFFFF; --ink:#101418; --muted:#5A6572; --line:#D6DCE5;
+  --path:#0d4b9f; --path-soft:#E3EBF7; --full:#00835A; --full-mark:#00af62; --full-soft:#DDF5E9; --warn:#9A4A00; --warn-soft:#FBEBDD;
+  color-scheme:light; box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F1419; --surface:#171D25; --ink:#E8EDF3; --muted:#9AA6B5; --line:#2A3441;
+    --path:#6FA3F2; --path-soft:#17294A; --full:#3FD08A; --full-mark:#00af62; --full-soft:#113826; --warn:#F0A660; --warn-soft:#3A2614;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F1419; --surface:#171D25; --ink:#E8EDF3; --muted:#9AA6B5; --line:#2A3441;
+  --path:#6FA3F2; --path-soft:#17294A; --full:#3FD08A; --full-mark:#00af62; --full-soft:#113826; --warn:#F0A660; --warn-soft:#3A2614;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; font-size:16px; line-height:1.5; font-variant-numeric:tabular-nums}
+.wrap{max-width:960px; margin:0 auto; padding:40px 20px 64px}
+h1{font-size:clamp(1.8rem,4vw,2.4rem); line-height:1.1; letter-spacing:-0.02em; margin:0 0 12px; font-weight:700}
+h1::before{content:""; display:block; width:48px; height:4px; border-radius:2px; background:linear-gradient(90deg,var(--path) 0 60%,var(--full-mark) 60% 100%); margin-bottom:14px}
+p{margin:0}
+.lede{color:var(--muted); max-width:68ch}
+.lede + .lede{margin-top:8px}
+
+.pickers{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:28px 0 0}
+.pickers.has-variant{grid-template-columns:repeat(4,1fr)}
+.field[hidden]{display:none}
+.field label{display:block; font-weight:600; font-size:.9rem; margin-bottom:6px}
+select{width:100%; font:inherit; font-size:1.05rem; font-weight:500; color:var(--ink); background:var(--surface); border:1.5px solid var(--line); border-radius:8px; padding:11px 12px}
+select:disabled{opacity:.55; cursor:not-allowed}
+select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--path); outline-offset:2px}
+
+.check{display:inline-flex; align-items:center; gap:8px; margin-top:14px; font-size:.92rem; color:var(--muted); cursor:pointer}
+.check input{width:16px; height:16px; accent-color:var(--path); margin:0}
+.unsup-note{margin-bottom:16px}
+.status{margin-top:12px; min-height:1.5em; font-size:.92rem; color:var(--muted)}
+.status.err{color:var(--warn)}
+
+.result{margin-top:24px; background:var(--surface); border:1.5px solid var(--line); border-radius:14px; padding:28px 24px; box-shadow:0 2px 12px rgba(13,75,159,.06)}
+.result[hidden]{display:none}
+.result-head{display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px}
+.product-tag{font-size:.85rem; font-weight:600; color:var(--muted); letter-spacing:.02em; text-transform:uppercase}
+.actions{display:flex; gap:8px; flex-wrap:wrap}
+.btn{font:inherit; font-size:.9rem; font-weight:600; border:1.5px solid var(--line); background:var(--surface); color:var(--ink); padding:7px 12px; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:6px}
+.btn svg{width:16px; height:16px}
+.route{display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; font-size:clamp(1.5rem,5vw,2.4rem); font-weight:700; letter-spacing:-0.02em; line-height:1.15}
+.route .arrow{color:var(--muted); font-weight:400}
+.route .via{color:var(--full)}
+.summary{margin-top:10px; color:var(--muted)}
+.notice{padding:12px 14px; border-radius:8px; background:var(--warn-soft); color:var(--warn); font-weight:500}
+
+.track-scroll{overflow-x:auto; margin:28px -8px 0; padding:4px 8px 6px}
+.track{list-style:none; margin:0; padding:0; display:flex; position:relative; min-width:max-content}
+.track li{position:relative; display:flex; flex-direction:column; align-items:center; width:80px; flex:0 0 80px}
+.track li::before{content:""; position:absolute; top:13px; left:0; right:0; height:2px; background:var(--line)}
+.track li:first-child::before{left:50%}
+.track li:last-child::before{right:50%}
+.track li.on-path::before{background:var(--path)}
+.mark{position:relative; z-index:1; width:12px; height:12px; margin-top:8px; border-radius:50%; background:var(--surface); border:2px solid var(--muted)}
+.full .mark{border-radius:2px; border-color:var(--full-mark); background:var(--full-soft)}
+.stop .mark{width:24px; height:24px; margin-top:2px; background:var(--path); border-color:var(--path)}
+.stop.full .mark{background:var(--full-mark); border-color:var(--full-mark)}
+.vlabel{margin-top:8px; font-size:.82rem; color:var(--muted)}
+.stop .vlabel{color:var(--ink); font-weight:700; font-size:.95rem}
+.tlabel{font-size:.72rem; color:var(--muted)}
+.stop .tlabel{color:var(--ink)}
+.legend{display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:14px; font-size:.85rem; color:var(--muted)}
+.legend span{display:inline-flex; align-items:center; gap:8px}
+.legend i{display:inline-block; width:12px; height:12px; border:2px solid var(--muted); border-radius:50%}
+.legend i.f{border-radius:2px; border-color:var(--full-mark); background:var(--full-soft)}
+.legend i.s{background:var(--path); border-color:var(--path)}
+
+.steps{margin:28px 0 0; padding:0; list-style:none; counter-reset:step; display:grid; gap:12px}
+.steps li{counter-increment:step; display:grid; grid-template-columns:36px 1fr; gap:4px 12px; padding-top:14px; border-top:1px solid var(--line)}
+.steps li::before{content:counter(step); grid-row:span 2; width:28px; height:28px; border-radius:50%; background:var(--path-soft); color:var(--path); font-weight:700; display:grid; place-items:center; font-size:.9rem}
+.steps strong{font-weight:600}
+.steps .inc{color:var(--muted); font-size:.92rem}
+
+.rules{margin-top:40px; display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px}
+.rule{border-left:3px solid var(--path); padding:2px 0 2px 14px}
+.rule h3{font-size:1rem; margin:0 0 4px}
+.rule p{color:var(--muted); font-size:.93rem}
+.note{margin-top:40px; padding:18px 20px; border-radius:12px; background:var(--path-soft); border-left:4px solid var(--path)}
+.note h2{font-size:1rem; margin:0 0 6px; color:var(--path)}
+.note p{font-size:.95rem; color:var(--ink)}
+.note a{color:var(--path); font-weight:600}
+
+.result.exporting .track-scroll{overflow:visible; margin-left:0; margin-right:0; padding-left:0; padding-right:0}
+.result.exporting .track{flex-wrap:wrap; min-width:0; row-gap:22px}
+.result.exporting .track li{flex:0 0 84px; width:84px}
+.result.exporting .actions{visibility:hidden}
+
+.copyright{margin-top:28px; font-size:.85rem; color:var(--muted); text-align:center}
+@media (max-width:720px){ .pickers,.pickers.has-variant{grid-template-columns:1fr} .result{padding:22px 16px} }
+
+@media print{
+  :root{--bg:#fff; --surface:#fff; --ink:#111; --muted:#555; --line:#bbb; --path:#0d4b9f; --path-soft:#E3EBF7; --full:#00835A; --full-mark:#00af62; --full-soft:#DDF5E9; color-scheme:light}
+  body{background:#fff}
+  .wrap{padding:0; max-width:none}
+  .pickers,.status,.rules,.actions,.note,.check{display:none !important}
+  .copyright{display:block; margin-top:24px; text-align:left}
+  .result{border:0; padding:0; break-inside:avoid}
+  .track-scroll{overflow:visible}
+  .track{flex-wrap:wrap; min-width:0; row-gap:22px}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Determining the Upgrade Path</h1>
+  <p class="lede" id="intro">This explains the steps to follow to determine the path you need to take to update your version of the product.</p>
+  <p class="lede">This section explains the principles to follow to determine whether you can perform the update directly or must update first to a Full Release version.</p>
+
+  <div class="pickers">
+    <div class="field">
+      <label for="product">Product</label>
+      <select id="product"><option value="">Select a product</option></select>
+    </div>
+    <div class="field" id="variantField" hidden>
+      <label for="variant">Platform</label>
+      <select id="variant"><option value="">Select a platform</option></select>
+    </div>
+    <div class="field">
+      <label for="from">Current version</label>
+      <select id="from" disabled><option value="">Select a product first</option></select>
+    </div>
+    <div class="field">
+      <label for="to">Target version</label>
+      <select id="to" disabled><option value="">Select a product first</option></select>
+    </div>
+  </div>
+  <label class="check"><input type="checkbox" id="inclUnsup"> Include unsupported versions</label>
+  <p class="status" id="status" role="status"></p>
+
+  <section class="result" id="result" aria-live="polite" hidden>
+    <div class="result-head">
+      <span class="product-tag" id="productTag"></span>
+      <div class="actions">
+        <button class="btn" type="button" id="saveImg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>Save as image</button>
+        <button class="btn" type="button" id="savePdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Export as PDF</button>
+      </div>
+    </div>
+    <div id="resultBody"></div>
+  </section>
+
+  <div class="rules">
+    <div class="rule"><h3>Full Release as target</h3><p>Upgrade directly. A Full Release contains every release before it.</p></div>
+    <div class="rule"><h3>Regular Release as target</h3><p>If a Full Release lies in between, install the latest one first, then the target.</p></div>
+    <div class="rule"><h3>Several Full Releases in between</h3><p>Skip the older ones. Only the latest Full Release before the target is needed.</p></div>
+  </div>
+  <aside class="note" id="note">
+    <h2>Before you upgrade</h2>
+    <p id="noteText">This tool helps you plan your upgrade path. Always refer to the Installation Guide for detailed instructions before you start.</p>
+  </aside>
+  <p class="copyright">© Ascertia Limited 2026</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+(function(){
+  /* =====================================================================
+     ADMIN: products and the JSON file that holds each product's releases.
+     The JSON files live in the same folder as this page.
+     ===================================================================== */
+  // "docs" is the Installation Guide link shown in the note at the bottom of the page.
+  const PRODUCTS = [
+    { id: "adss-server",       name: "ADSS Server",        file: "adss-server.json",       docs: "https://docs.ascertia.com/adss-server-installation-guide" },
+    { id: "signinghub",        name: "SigningHub",         file: "signinghub.json",        docs: "" },
+    { id: "adss-webra-server", name: "ADSS Web RA Server", file: "adss-webra-server.json", docs: "" }
+  ];
+  // Display names for platform keys used inside a product's JSON file.
+  // A key without an entry here is shown as written.
+  const VARIANT_LABELS = {
+    "windows-mssql": "Windows with MS SQL Server",
+    "linux-mssql":   "Linux with MS SQL Server",
+    "pgsql":         "PostgreSQL"
+  };
+  /* ===================== end of admin section ========================= */
+
+  const $ = id => document.getElementById(id);
+  const VERSION_RE = /^\d+(\.\d+)*$/;
+  let product = null, variants = null, variantSel = "", list = [], fromSel = "", toSel = "", inclUnsup = false;
+  const isSup = r => r.supported !== false;
+
+  function cmp(a,b){
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for(let i = 0; i < Math.max(x.length,y.length); i++){
+      const d = (x[i]||0) - (y[i]||0);
+      if(d) return d < 0 ? -1 : 1;
+    }
+    return 0;
+  }
+  const v = s => "v" + s;
+  const label = t => t === "full" ? "Full Release" : "Regular Release";
+  function esc(s){ return String(s).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch])); }
+  function plural(n,word){ return n + " " + word + (n === 1 ? "" : "s"); }
+  function validList(d){ return Array.isArray(d) && d.length > 1 && d.every(r => r && typeof r.version === "string" && VERSION_RE.test(r.version) && (r.type === "full" || r.type === "regular") && (r.supported === undefined || typeof r.supported === "boolean")); }
+  function setStatus(t, err){ $("status").textContent = t || ""; $("status").className = "status" + (err ? " err" : ""); }
+
+  // Core rule set
+  function computePath(fromV,toV){
+    const from = list.find(r => r.version === fromV);
+    const to = list.find(r => r.version === toV);
+    const c = cmp(toV,fromV);
+    if(c === 0) return {status:"same", from, to};
+    if(c < 0) return {status:"down", from, to};
+    const between = list.filter(r => cmp(r.version,fromV) > 0 && cmp(r.version,toV) < 0);
+    const fulls = between.filter(r => r.type === "full");
+    const stops = [from];
+    if(to.type !== "full" && fulls.length) stops.push(fulls[fulls.length-1]);
+    stops.push(to);
+    return {status:"ok", from, to, stops, range:[from,...between,to]};
+  }
+
+  function fillProducts(){
+    $("product").innerHTML = `<option value="">Select a product</option>` + PRODUCTS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  }
+
+  function optionsFor(items, placeholder){
+    return `<option value="">${placeholder}</option>` + items.map(r => `<option value="${esc(r.version)}">${esc(v(r.version))} (${label(r.type)}${isSup(r) ? "" : ", unsupported"})</option>`).join("");
+  }
+
+  // Current list shows only versions older than the target; target list only versions newer than the current.
+  function fillVersions(){
+    const sup = list.filter(isSup);
+    const fromBase = inclUnsup ? list : sup;          // current: may include unsupported
+    const toBase = sup;                                // target: supported only
+    const newest = sup.length ? sup[sup.length-1].version : "", oldest = fromBase.length ? fromBase[0].version : "";
+    const fromItems = toSel ? fromBase.filter(r => cmp(r.version, toSel) < 0) : fromBase.filter(r => r.version !== newest);
+    const toItems = fromSel ? toBase.filter(r => cmp(r.version, fromSel) > 0) : toBase.filter(r => r.version !== oldest);
+    $("from").innerHTML = optionsFor(fromItems, fromItems.length ? "Select a version" : "No older versions available");
+    $("to").innerHTML = optionsFor(toItems, toItems.length ? "Select a version" : "No newer versions available");
+    $("from").value = fromSel; $("to").value = toSel;
+    $("from").disabled = !fromItems.length; $("to").disabled = !toItems.length;
+  }
+
+  function resetVersions(msg){
+    list = []; fromSel = ""; toSel = "";
+    $("from").innerHTML = `<option value="">${esc(msg)}</option>`; $("to").innerHTML = `<option value="">${esc(msg)}</option>`;
+    $("from").disabled = true; $("to").disabled = true;
+    hideResult();
+  }
+
+  function hideResult(){ $("result").hidden = true; $("resultBody").innerHTML = ""; notifyFrame(); }
+
+  function applyList(data){
+    const seen = new Set();
+    list = data.filter(r => seen.has(r.version) ? false : seen.add(r.version))
+               .map(r => ({ version: r.version, type: r.type, supported: r.supported !== false }))
+               .sort((a,b) => cmp(a.version,b.version));
+    fromSel = ""; toSel = ""; fillVersions();
+  }
+  function showVariant(){
+    variantSel = "";
+    $("variant").innerHTML = `<option value="">Select a platform</option>` + Object.keys(variants).map(k => `<option value="${esc(k)}">${esc(VARIANT_LABELS[k] || k)}</option>`).join("");
+    $("variantField").hidden = false; document.querySelector(".pickers").classList.add("has-variant");
+  }
+  function hideVariant(){
+    variants = null; variantSel = "";
+    $("variantField").hidden = true; document.querySelector(".pickers").classList.remove("has-variant");
+  }
+  function updateNote(){
+    const base = "This tool helps you plan your upgrade path. Always refer to the ";
+    const tail = " for detailed instructions before you start.";
+    if(product && product.docs){
+      $("noteText").innerHTML = esc(base) + `<a href="${esc(product.docs)}" target="_blank" rel="noopener">${esc(product.name)} Installation Guide</a>` + esc(tail);
+    } else if(product){
+      $("noteText").textContent = base + product.name + " Installation Guide" + tail;
+    } else {
+      $("noteText").textContent = base + "Installation Guide" + tail;
+    }
+  }
+  function variantLabel(){ return variants && variantSel ? (VARIANT_LABELS[variantSel] || variantSel) : ""; }
+
+  async function loadProduct(id){
+    product = PRODUCTS.find(p => p.id === id) || null;
+    hideResult(); updateNote();
+    if(!product){
+      hideVariant(); resetVersions("Select a product first"); setStatus("");
+      $("intro").textContent = "This explains the steps to follow to determine the path you need to take to update your version of the product.";
+      return;
+    }
+    $("intro").textContent = `This explains the steps to follow to determine the path you need to take to update your version of ${product.name}.`;
+    resetVersions("Loading versions…"); setStatus(`Loading ${product.name} releases…`);
+    try{
+      const res = await fetch(product.file + "?t=" + Date.now(), { cache: "no-store" });
+      if(!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if(Array.isArray(data)){
+        variants = null; hideVariant();
+        applyList(data);
+      } else if(data && typeof data === "object" && Object.keys(data).length && Object.values(data).every(validList)){
+        variants = data; showVariant();
+        resetVersions("Select a platform first");
+      } else throw new Error("invalid release list");
+      setStatus("");
+    }catch(err){
+      resetVersions("Versions unavailable");
+      setStatus(`The release list for ${product.name} could not be loaded. Please try again later.`, true);
+      console.error(err);
+    }
+    notifyFrame();
+  }
+
+  function render(){
+    if(!product || (variants && !variantSel) || !fromSel || !toSel){ hideResult(); return; }
+    const el = $("resultBody"), r = computePath(fromSel,toSel);
+    $("productTag").textContent = product.name + (variantLabel() ? " · " + variantLabel() : "");
+    $("result").hidden = false;
+    if(r.status === "same"){
+      el.innerHTML = `<div class="route"><span>${esc(v(r.from.version))}</span></div><p class="summary">You are already on this version. No upgrade needed.</p>`;
+      notifyFrame(); return;
+    }
+    if(r.status === "down"){
+      el.innerHTML = `<p class="notice">Downgrades aren’t supported. Choose a target version newer than ${esc(v(r.from.version))}.</p>`;
+      notifyFrame(); return;
+    }
+    const unsupNote = isSup(r.from) ? "" : `<p class="notice unsup-note">${esc(v(r.from.version))} is no longer supported. Please upgrade as soon as possible; the path below still applies.</p>`;
+    const stops = r.stops, mid = stops.length - 2;
+    const route = stops.map((s,i) => (i ? `<span class="arrow" aria-hidden="true">→</span>` : "") + `<span class="${(i > 0 && i < stops.length-1) ? "via" : ""}">${esc(v(s.version))}</span>`).join("");
+    const summary = mid === 0 ? "Direct upgrade. No intermediate release needed." : `${plural(mid,"intermediate step")}: install Full Release ${esc(v(stops[1].version))} first.`;
+
+    const stopSet = new Set(stops.map(s => s.version)), toIdx = r.range.length - 1;
+    const track = r.range.map((n,i) => {
+      const isStop = stopSet.has(n.version);
+      const cls = [n.type === "full" ? "full" : "", isStop ? "stop" : "", "on-path", i === toIdx ? "end" : ""].join(" ");
+      const tag = isStop ? (i === 0 ? "current" : i === toIdx ? "target" : "required") : "included";
+      return `<li class="${cls}"><span class="mark" aria-hidden="true"></span><span class="vlabel">${esc(v(n.version))}</span><span class="tlabel">${tag}</span></li>`;
+    }).join("");
+
+    const steps = [];
+    for(let i = 1; i < stops.length; i++){
+      const a = stops[i-1], b = stops[i];
+      const inc = list.filter(x => cmp(x.version,a.version) > 0 && cmp(x.version,b.version) < 0);
+      const regs = inc.filter(x => x.type === "regular").length;
+      const fulls = inc.filter(x => x.type === "full");
+      let incText = inc.length === 0 ? "No releases skipped." : `Includes ${plural(regs,"Regular Release")}`;
+      if(inc.length) incText += fulls.length ? ` and ${plural(fulls.length,"earlier Full Release")} (${fulls.map(f => esc(v(f.version))).join(", ")}), all applied automatically.` : ", applied automatically.";
+      steps.push(`<li><strong>Upgrade ${esc(v(a.version))} to ${esc(v(b.version))} (${label(b.type)})</strong><span class="inc">${incText}</span></li>`);
+    }
+
+    el.innerHTML = `${unsupNote}
+      <div class="route">${route}</div>
+      <p class="summary">${summary}</p>
+      <div class="track-scroll"><ol class="track" aria-label="Releases from ${esc(v(r.from.version))} to ${esc(v(r.to.version))}">${track}</ol></div>
+      <div class="legend"><span><i class="s"></i>Install</span><span><i class="f"></i>Full Release</span><span><i></i>Regular Release, included automatically</span></div>
+      <ol class="steps">${steps.join("")}</ol>`;
+    notifyFrame();
+  }
+
+  function fileBase(){ return `upgrade-path-${(product.name + (variantSel ? "-" + variantSel : "")).replace(/\s+/g,"-")}-${v(fromSel)}-to-${v(toSel)}`; }
+
+  async function saveImage(){
+    if(!window.html2canvas){ setStatus("Image export isn’t available right now.", true); return; }
+    const el = $("result"), bg = getComputedStyle(document.body).getPropertyValue("--surface").trim() || "#fff";
+    el.classList.add("exporting");
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    try{
+      const canvas = await html2canvas(el, {
+        backgroundColor: bg, scale: 2, useCORS: true,
+        scrollX: 0, scrollY: -window.scrollY,
+        width: el.offsetWidth, height: el.offsetHeight,
+        windowWidth: document.documentElement.clientWidth
+      });
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png"); a.download = fileBase() + ".png";
+      document.body.appendChild(a); a.click(); a.remove();
+    }catch(err){ setStatus("Couldn’t create the image. Try opening the calculator in a new tab and saving from there.", true); console.error(err); }
+    el.classList.remove("exporting");
+    notifyFrame();
+  }
+
+  function savePdf(){
+    const old = document.title; document.title = fileBase();
+    window.print();
+    setTimeout(() => { document.title = old; }, 1000);
+  }
+
+  // Tell a GitBook webframe how tall the content is, so the block fits without scrollbars.
+  function notifyFrame(){
+    if(window.parent === window) return;
+    try{
+      const h = document.documentElement.scrollHeight, w = document.documentElement.clientWidth || 900;
+      window.parent.postMessage({ action: "@webframe.resize", size: { aspectRatio: w / h, maxHeight: h } }, "*");
+    }catch(e){}
+  }
+
+  $("product").addEventListener("change", e => loadProduct(e.target.value));
+  $("inclUnsup").addEventListener("change", e => {
+    inclUnsup = e.target.checked;
+    if(!inclUnsup && fromSel){ const f = list.find(r => r.version === fromSel); if(f && !isSup(f)) fromSel = ""; }
+    if(list.length){ fillVersions(); render(); }
+  });
+  $("variant").addEventListener("change", e => {
+    variantSel = e.target.value; hideResult();
+    if(variantSel && variants) applyList(variants[variantSel]); else resetVersions("Select a platform first");
+    notifyFrame();
+  });
+  $("from").addEventListener("change", e => {
+    fromSel = e.target.value;
+    if(toSel && fromSel && cmp(toSel, fromSel) <= 0) toSel = "";
+    fillVersions(); render();
+  });
+  $("to").addEventListener("change", e => {
+    toSel = e.target.value;
+    if(fromSel && toSel && cmp(fromSel, toSel) >= 0) fromSel = "";
+    fillVersions(); render();
+  });
+  $("saveImg").addEventListener("click", saveImage);
+  $("savePdf").addEventListener("click", savePdf);
+  window.addEventListener("resize", notifyFrame);
+
+  fillProducts();
+  if(window.parent !== window){
+    try{ window.parent.postMessage({ action: "@webframe.ready" }, "*"); }catch(e){}
+  }
+})();
+</script>
+</body>
+</html>
